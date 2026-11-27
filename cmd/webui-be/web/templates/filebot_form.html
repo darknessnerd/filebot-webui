@@ -85,7 +85,15 @@
 
       <div class="form-group">
         <label>Output</label>
+        {{if gt (len .MediaRoots) 1}}
+        <select name="output">
+          {{range .MediaRoots}}
+          <option value="{{.Path}}" {{if eq .Path (or $.Output $.MediaRoot)}}selected{{end}}>{{.Label}} — {{.Path}}</option>
+          {{end}}
+        </select>
+        {{else}}
         <input type="text" name="output" value="{{or .Output .MediaRoot}}" readonly style="opacity:.7">
+        {{end}}
       </div>
 
       <div class="form-group" style="flex-direction:row;align-items:center">

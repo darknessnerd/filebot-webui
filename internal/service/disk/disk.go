@@ -25,9 +25,15 @@ func New(mounts []Mount) *Service {
 }
 
 // ParseMounts parses a comma-separated list of "label=path" or "path" entries.
-// The media root is always first, labelled "media".
-func ParseMounts(raw, mediaRoot string) []Mount {
-	mounts := []Mount{{Label: "media", Path: mediaRoot}}
+// The media roots always come first, under their own labels; extra entries
+// pointing at an already-listed path are dropped.
+func ParseMounts(raw string, roots []domain.MediaRoot) []Mount {
+	mounts := make([]Mount, 0, len(roots))
+	seen := map[string]bool{}
+	for _, r := range roots {
+		mounts = append(mounts, Mount{Label: r.Label, Path: r.Path})
+		seen[r.Path] = true
+	}
 	for _, entry := range strings.Split(raw, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
@@ -42,7 +48,12 @@ func ParseMounts(raw, mediaRoot string) []Mount {
 		if path == "" {
 			continue
 		}
-		mounts = append(mounts, Mount{Label: strings.TrimSpace(label), Path: filepath.Clean(path)})
+		clean := filepath.Clean(path)
+		if seen[clean] {
+			continue
+		}
+		seen[clean] = true
+		mounts = append(mounts, Mount{Label: strings.TrimSpace(label), Path: clean})
 	}
 	return mounts
 }

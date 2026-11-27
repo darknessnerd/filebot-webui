@@ -39,7 +39,11 @@ func main() {
 
 	log := logger.New(cfg.LogLevel, cfg.Debug)
 
-	filebot.CleanupOrphanedTemps(cfg.MediaRoot, log)
+	rootPaths := make([]string, 0, len(cfg.MediaRoots))
+	for _, r := range cfg.MediaRoots {
+		rootPaths = append(rootPaths, r.Path)
+	}
+	filebot.CleanupOrphanedTempsAll(rootPaths, log)
 
 	db, err := repository.Open(cfg)
 	if err != nil {
@@ -147,14 +151,14 @@ func main() {
 	}
 
 	fbResolver := filebot.NewResolver(movieResolver, tvResolver, animeResolver)
-	fbExecutor := filebot.NewInternal(cfg.MediaRoot, fbResolver, log)
+	fbExecutor := filebot.NewInternalMulti(rootPaths, fbResolver, log)
 
 	// Handlers (now template-aware)
 	authH := handler.NewAuthHandler(authSvc, cfg.PlexRedirectURL, log)
 	torrentH := handler.NewTorrentHandler(delugeSvc, tmpl, log, cfg.Debug)
-	fileBotH := handler.NewFileBotHandler(fbExecutor, delugeSvc, plexSvc, tmpl, cfg.MediaRoot, hasTMDBProvider, log)
+	fileBotH := handler.NewFileBotHandler(fbExecutor, delugeSvc, plexSvc, tmpl, cfg.MediaRoot, hasTMDBProvider, log).WithMediaRoots(cfg.MediaRoots)
 	plexH := handler.NewPlexHandler(plexSvc, log)
-	diskSvc := disk.New(disk.ParseMounts(cfg.DiskPaths, cfg.MediaRoot))
+	diskSvc := disk.New(disk.ParseMounts(cfg.DiskPaths, cfg.MediaRoots))
 	diskH := handler.NewDiskHandler(diskSvc, tmpl, log)
 
 	mux := http.NewServeMux()

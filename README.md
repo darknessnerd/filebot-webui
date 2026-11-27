@@ -28,7 +28,7 @@ Self-hosted web UI that connects **Deluge + FileBot + Plex** into a single workf
 ## What it does NOT do
 
 - No directory browser — source always comes from Deluge download path
-- No output path picker — destination is always `MEDIA_ROOT` (locked down for security)
+- No free-form output path — destination is chosen from the configured roots (`MEDIA_ROOT` / `MEDIA_ROOTS`) only, locked down for security
 - No multi-user — single Plex account owns the instance
 - No multi-Deluge-server UI — one Deluge via env vars
 - No Plex library browser — only triggers refresh after move
@@ -135,7 +135,7 @@ make lint        # go vet + staticcheck
 | Variable | Description |
 |----------|-------------|
 | `JWT_SECRET` | JWT signing secret — long random string, no default, app refuses to start without it |
-| `MEDIA_ROOT` | Absolute path FileBot moves files into — all output paths validated against this |
+| `MEDIA_ROOT` | Absolute path FileBot moves files into — all output paths validated against this. Required unless `MEDIA_ROOTS` is set |
 | `PLEX_CLIENT_ID` | Plex app name / client identifier |
 | `PLEX_REDIRECT_URL` | Full URL of `/auth/plex/forward` on this app |
 | `DELUGE_HOST` | Deluge daemon hostname or IP |
@@ -149,6 +149,7 @@ make lint        # go vet + staticcheck
 | `SERVER_PORT` | `8080` | HTTP port |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `DEBUG` | `false` | Pretty-print logs |
+| `MEDIA_ROOTS` | _(empty)_ | Several output roots, comma-separated `label=path` (or bare `path`), e.g. `movies=/media/movies,tv=/mnt/tv`. Overrides `MEDIA_ROOT`; the first entry is the form default. With more than one root the FileBot form shows an Output dropdown. Each root gets its own `Movies/`, `TV/`, `Anime/` folders and disk-widget bar |
 | `DISK_PATHS` | _(empty)_ | Extra disks for the nav-bar widget, comma-separated `label=path` (or bare `path`), e.g. `downloads=/data/downloads,backup=/mnt/backup`. `MEDIA_ROOT` is always shown as `media`. Unreadable paths are skipped |
 | `DEV_MODE` | `false` | Bypass auth and mock Deluge/Plex — metadata resolvers (TMDB, AniDB, scheduler) stay real |
 | `JWT_EXPIRES_IN` | `24h` | JWT token lifetime |
@@ -350,7 +351,7 @@ See [doc/architecture.md](doc/architecture.md) for:
 
 - FileBot service validates args before execution; CLI adapter never receives raw shell input
 - `source_paths` validated against shell metacharacters before exec — Deluge paths containing `$`, `` ` ``, `;`, `|` etc. are rejected
-- `--output` validated to be under `MEDIA_ROOT` via `filepath.Clean` with separator guard (prevents `/media2` bypassing a `/media` prefix check)
+- `--output` validated to be under one of the configured roots (`MEDIA_ROOT` / `MEDIA_ROOTS`) via `filepath.Clean` with separator guard (prevents `/media2` bypassing a `/media` prefix check)
 - `JWT_SECRET` required at startup — no insecure fallback
 - JWT lives in HttpOnly cookie only — never in URL params or localStorage
 - Parameterized SQL queries throughout

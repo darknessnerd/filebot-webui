@@ -17,7 +17,7 @@ type Engine interface {
 }
 
 type Service struct {
-	mediaRoot       string
+	mediaRoots      []string
 	engine          Engine
 	log             logger.Logger
 	allowedDB       map[string]bool
@@ -25,12 +25,22 @@ type Service struct {
 	allowedConflict map[string]bool
 }
 
+// New builds a Service that accepts a single output root.
 func New(mediaRoot string, engine Engine, log logger.Logger) *Service {
+	return NewMulti([]string{mediaRoot}, engine, log)
+}
+
+// NewMulti builds a Service that accepts output under any of the given roots.
+func NewMulti(mediaRoots []string, engine Engine, log logger.Logger) *Service {
+	cleaned := make([]string, 0, len(mediaRoots))
+	for _, r := range mediaRoots {
+		cleaned = append(cleaned, filepath.Clean(r))
+	}
 	return &Service{
-		mediaRoot: filepath.Clean(mediaRoot),
-		engine:    engine,
-		log:       log,
-		allowedDB: map[string]bool{"TheMovieDB": true, "TheMovieDB::TV": true, "AniDB": true},
+		mediaRoots: cleaned,
+		engine:     engine,
+		log:        log,
+		allowedDB:  map[string]bool{"TheMovieDB": true, "TheMovieDB::TV": true, "AniDB": true},
 		allowedAction: map[domain.Action]bool{
 			domain.ActionMove:     true,
 			domain.ActionCopy:     true,
@@ -77,9 +87,8 @@ func (s *Service) validate(job domain.FileBotJob) error {
 		return fmt.Errorf("%w: --conflict %q not allowed", domain.ErrInvalidArg, job.Conflict)
 	}
 
-	clean := filepath.Clean(job.Output)
-	if clean != s.mediaRoot && !strings.HasPrefix(clean, s.mediaRoot+string(filepath.Separator)) {
-		return fmt.Errorf("%w: --output %q is outside MEDIA_ROOT", domain.ErrInvalidArg, job.Output)
+	if !s.underMediaRoot(job.Output) {
+		return fmt.Errorf("%w: --output %q is outside the configured media roots", domain.ErrInvalidArg, job.Output)
 	}
 
 	for i, p := range job.SourcePaths {
@@ -95,6 +104,18 @@ func (s *Service) validate(job domain.FileBotJob) error {
 		return err
 	}
 	return nil
+}
+
+// underMediaRoot reports whether output equals or sits below one of the roots.
+// Separator guard prevents /media2 matching a /media root.
+func (s *Service) underMediaRoot(output string) bool {
+	clean := filepath.Clean(output)
+	for _, root := range s.mediaRoots {
+		if clean == root || strings.HasPrefix(clean, root+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func rejectMetachars(argName, value string) error {

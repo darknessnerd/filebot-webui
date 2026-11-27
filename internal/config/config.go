@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/darknessnerd/filebot-webui/internal/domain"
 	"github.com/joho/godotenv"
 )
 
@@ -38,8 +40,9 @@ type Config struct {
 	DelugeUsername string
 	DelugePassword string
 
-	MediaRoot string
-	DiskPaths string // optional "label=path,..." extra mounts for the disk widget
+	MediaRoot  string             // default (first) output root
+	MediaRoots []domain.MediaRoot // all allowed output roots
+	DiskPaths  string             // optional "label=path,..." extra mounts for the disk widget
 
 	DBType     string
 	DBDatabase string
@@ -110,23 +113,25 @@ func Load() (*Config, error) {
 	}
 	cfg.JWTSecret = secret
 
-	mediaRoot := os.Getenv("MEDIA_ROOT")
-	if mediaRoot == "" && !cfg.DevMode {
-		return nil, errors.New("MEDIA_ROOT is required")
-	}
-	if mediaRoot == "" {
-		mediaRoot = "/dev/null/media"
-	}
-	absMediaRoot, err := filepath.Abs(mediaRoot)
+	roots, err := ParseMediaRoots(os.Getenv("MEDIA_ROOTS"), os.Getenv("MEDIA_ROOT"))
 	if err != nil {
-		return nil, fmt.Errorf("MEDIA_ROOT %q: %w", mediaRoot, err)
+		return nil, err
+	}
+	if len(roots) == 0 {
+		if !cfg.DevMode {
+			return nil, errors.New("MEDIA_ROOT or MEDIA_ROOTS is required")
+		}
+		roots = []domain.MediaRoot{{Label: "media", Path: "/dev/null/media"}}
 	}
 	if !cfg.DevMode {
-		if _, err := os.Stat(absMediaRoot); err != nil {
-			return nil, fmt.Errorf("MEDIA_ROOT %q does not exist: %w", absMediaRoot, err)
+		for _, r := range roots {
+			if _, err := os.Stat(r.Path); err != nil {
+				return nil, fmt.Errorf("media root %q does not exist: %w", r.Path, err)
+			}
 		}
 	}
-	cfg.MediaRoot = absMediaRoot
+	cfg.MediaRoots = roots
+	cfg.MediaRoot = roots[0].Path
 
 	expStr := getEnv("JWT_EXPIRES_IN", "24h")
 	exp, err := time.ParseDuration(expStr)
@@ -143,4 +148,49 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// ParseMediaRoots builds the allowed output roots. rootsEnv is a comma-separated
+// list of "label=path" (or bare "path") entries; when empty, singleRoot
+// (the legacy MEDIA_ROOT) is used, labelled "media". Paths are made absolute and
+// duplicates are dropped. Returns nil when neither is set.
+func ParseMediaRoots(rootsEnv, singleRoot string) ([]domain.MediaRoot, error) {
+	var entries []string
+	if strings.TrimSpace(rootsEnv) != "" {
+		entries = strings.Split(rootsEnv, ",")
+	} else if strings.TrimSpace(singleRoot) != "" {
+		entries = []string{"media=" + strings.TrimSpace(singleRoot)}
+	}
+
+	var roots []domain.MediaRoot
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		label, path, found := strings.Cut(entry, "=")
+		if !found {
+			path = label
+			label = ""
+		}
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return nil, fmt.Errorf("MEDIA_ROOTS entry %q has no path", entry)
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, fmt.Errorf("MEDIA_ROOTS %q: %w", path, err)
+		}
+		if seen[abs] {
+			continue
+		}
+		seen[abs] = true
+		label = strings.TrimSpace(label)
+		if label == "" {
+			label = filepath.Base(abs)
+		}
+		roots = append(roots, domain.MediaRoot{Label: label, Path: abs})
+	}
+	return roots, nil
 }

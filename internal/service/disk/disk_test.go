@@ -6,12 +6,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/darknessnerd/filebot-webui/internal/domain"
 )
 
 func TestParseMounts(t *testing.T) {
-	got := ParseMounts(" dl=/data/downloads , /mnt/backup ,, =", "/media")
+	roots := []domain.MediaRoot{{Label: "movies", Path: "/media/movies"}, {Label: "tv", Path: "/media/tv"}}
+	got := ParseMounts(" dl=/data/downloads , /mnt/backup ,, =, dup=/media/tv", roots)
 	assert.Equal(t, []Mount{
-		{Label: "media", Path: "/media"},
+		{Label: "movies", Path: "/media/movies"},
+		{Label: "tv", Path: "/media/tv"},
 		{Label: "dl", Path: "/data/downloads"},
 		{Label: "backup", Path: "/mnt/backup"},
 	}, got)

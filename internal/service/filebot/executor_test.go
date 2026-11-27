@@ -160,3 +160,24 @@ func TestValidate_Output_DeepSubpath(t *testing.T) {
 	j.Output = filepath.Join(mediaRoot, "Movies", "2024")
 	assert.NoError(t, newExec().validate(j))
 }
+
+// --- multiple output roots ---
+
+func TestValidate_MultipleRoots(t *testing.T) {
+	svc := NewMulti([]string{"/media/movies", "/mnt/tv"}, noopEngine{}, logger.New("error", false))
+
+	for _, out := range []string{"/media/movies", "/media/movies/Action", "/mnt/tv", "/mnt/tv/Anime"} {
+		j := validJob()
+		j.Output = out
+		_, err := svc.Execute(context.Background(), j)
+		assert.NoError(t, err, out)
+	}
+
+	// outside every root, prefix-only match, and traversal must all be rejected
+	for _, out := range []string{"/media", "/media/movies2", "/mnt/tv2/x", "/mnt/tv/../etc", "/etc"} {
+		j := validJob()
+		j.Output = out
+		_, err := svc.Execute(context.Background(), j)
+		assert.ErrorIs(t, err, domain.ErrInvalidArg, out)
+	}
+}

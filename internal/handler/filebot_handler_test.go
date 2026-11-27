@@ -614,3 +614,17 @@ func (c *capturePlexSvc) RefreshLibraries(_ context.Context, _ string) error {
 	}
 	return nil
 }
+
+func TestFileBotHandler_Form_OutputSelectWithMultipleRoots(t *testing.T) {
+	tmpl := template.Must(template.New("").Parse(`{{define "filebot_form"}}{{range .MediaRoots}}[{{.Label}}={{.Path}}]{{end}}{{.MediaRoot}}{{end}}`))
+	del := &stubDelSvc{torrents: []domain.Torrent{{ID: "a", Name: "x", DownloadPath: "/dl"}}}
+	h := handler.NewFileBotHandler(&stubFBSvc{}, del, &stubPlexSvc{}, tmpl, "/media", true, logger.New("disabled", false)).
+		WithMediaRoots([]domain.MediaRoot{{Label: "movies", Path: "/media/movies"}, {Label: "tv", Path: "/mnt/tv"}})
+
+	w := httptest.NewRecorder()
+	h.Form(w, httptest.NewRequest(http.MethodGet, "/filebot?torrent_ids=a", nil))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "[movies=/media/movies][tv=/mnt/tv]")
+	assert.Contains(t, w.Body.String(), "/media/movies") // default = first root
+}

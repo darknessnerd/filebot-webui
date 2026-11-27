@@ -16,6 +16,17 @@ func CleanupOrphanedTemps(mediaRoot string, log logger.Logger) {
 	if mediaRoot == "" {
 		return
 	}
+	cleanupRoot(mediaRoot, log)
+}
+
+// CleanupOrphanedTempsAll runs CleanupOrphanedTemps for every root.
+func CleanupOrphanedTempsAll(mediaRoots []string, log logger.Logger) {
+	for _, r := range mediaRoots {
+		CleanupOrphanedTemps(r, log)
+	}
+}
+
+func cleanupRoot(mediaRoot string, log logger.Logger) {
 	_ = filepath.WalkDir(mediaRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil

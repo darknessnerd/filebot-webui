@@ -32,6 +32,7 @@ type FileBotHandler struct {
 	plex      plexSvc
 	tmpl      *template.Template
 	mediaRoot string
+	roots     []domain.MediaRoot
 	hasTMDB   bool
 	log       logger.Logger
 }
@@ -47,6 +48,16 @@ type torrentOutcome struct {
 
 func NewFileBotHandler(fb fileBotService, del delugeSvc, plex plexSvc, tmpl *template.Template, mediaRoot string, hasTMDB bool, log logger.Logger) *FileBotHandler {
 	return &FileBotHandler{fb: fb, del: del, plex: plex, tmpl: tmpl, mediaRoot: mediaRoot, hasTMDB: hasTMDB, log: log}
+}
+
+// WithMediaRoots sets the selectable output roots shown in the form. The first
+// root is the default. Without it, only the single mediaRoot is offered.
+func (h *FileBotHandler) WithMediaRoots(roots []domain.MediaRoot) *FileBotHandler {
+	h.roots = roots
+	if len(roots) > 0 {
+		h.mediaRoot = roots[0].Path
+	}
+	return h
 }
 
 func (h *FileBotHandler) Form(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +112,7 @@ func (h *FileBotHandler) Form(w http.ResponseWriter, r *http.Request) {
 		"TorrentIDs":  resolvedIDs,
 		"SourcePaths": sourcePaths,
 		"MediaRoot":   h.mediaRoot,
+		"MediaRoots":  h.roots,
 		"HasTMDB":     h.hasTMDB,
 		"DefaultDB":   defaultDB,
 		"User":        user,

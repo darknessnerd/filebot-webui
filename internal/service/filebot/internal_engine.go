@@ -83,6 +83,11 @@ func NewInternal(mediaRoot string, resolver MetadataResolver, log logger.Logger)
 	return New(mediaRoot, NewInternalEngine(resolver, log), log)
 }
 
+// NewInternalMulti is NewInternal for several allowed output roots.
+func NewInternalMulti(mediaRoots []string, resolver MetadataResolver, log logger.Logger) *Service {
+	return NewMulti(mediaRoots, NewInternalEngine(resolver, log), log)
+}
+
 func NewInternalEngine(resolver MetadataResolver, log logger.Logger) *InternalEngine {
 	return &InternalEngine{resolver: resolver, log: log}
 }
