@@ -250,6 +250,11 @@ func TestNormalizeQuery_AnimeCorpusNames(t *testing.T) {
 			wantYear: 1977,
 		},
 		{
+			input:    "I.Cinque.Samurai. BDMux.720p.x264.iTA-JAP.AC3.Subs-Sylar.T7ST 01-20",
+			wantQ:    "I Cinque Samurai",
+			wantYear: 0,
+		},
+		{
 			input:    "Bartender: Glass of God - Bartender: Kami no Glass (2024) [COMPLETA] [12/12] [1080p H264 JAP VORBIS 2.0 SUB ITA]",
 			wantQ:    "Bartender: Glass of God Bartender: Kami no Glass",
 			wantYear: 2024,

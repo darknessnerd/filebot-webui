@@ -828,3 +828,28 @@ func (r *countingResolver) SearchAnime(_ context.Context, _ string, _ int) (*dom
 	}
 	return r.anime, nil
 }
+
+func TestParseAniDBAID_Prefixes(t *testing.T) {
+	for _, in := range []string{"460", "aid:460", "AID=460", "anidb:460", "anidb=460", " anidb: 460 "} {
+		aid, err := parseAniDBAID(in)
+		assert.NoError(t, err, in)
+		assert.Equal(t, 460, aid, in)
+	}
+	_, err := parseAniDBAID("anidb:abc")
+	assert.Error(t, err)
+}
+
+func TestExtractAnimeEpisode_DottedNumber(t *testing.T) {
+	cases := map[string]int{
+		"/d/I.Cinque.Samurai.01.Il.Mondo.In.Pericolo.BDMux.720p.x264.iTA-JAP.AC3.Subs-Sylar.T7ST.mkv": 1,
+		"/d/I.Cinque.Samurai.14. L'attacco.Del.Demone.BDMux.720p.x264.iTA-JAP.AC3.Subs-Sylar.T7ST.mkv": 14,
+		"/d/I.Cinque.Samurai.39.La.Vittoria.Dei.Samurai.BDMux.720p.x264.mkv":                            39,
+	}
+	for path, want := range cases {
+		season, ep, last, err := extractAnimeEpisode(path)
+		assert.NoError(t, err, path)
+		assert.Equal(t, 1, season)
+		assert.Equal(t, want, ep, path)
+		assert.Equal(t, 0, last)
+	}
+}

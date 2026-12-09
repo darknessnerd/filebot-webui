@@ -27,7 +27,10 @@ var (
 	// "- 01", "- 001" bare episode after dash separator (SubsPlease/Erai-raws style).
 	animeBareEpPattern = regexp.MustCompile(`(?:^|[\s._-])-\s*0*(\d{1,3})(?:\s*-\s*0*(\d{1,3}))?(?:\s|$|\.)`)
 	// "#01" / "#001"
-	animeHashEpPattern = regexp.MustCompile(`#0*(\d{1,3})(?:\s*-\s*0*(\d{1,3}))?`)
+	// Dot/space-delimited bare number after the title, e.g. "Title.01.Episode.Name.mkv".
+	// Last-resort fallback: tried after every explicit marker.
+	animeDottedEpPattern = regexp.MustCompile(`[._ ]0*(\d{1,3})[._ ]`)
+	animeHashEpPattern   = regexp.MustCompile(`#0*(\d{1,3})(?:\s*-\s*0*(\d{1,3}))?`)
 	// "Part 1" / "Part I" (OVA style)
 	animePartPattern = regexp.MustCompile(`(?i)\bpart\s+([IVXLC]+|\d{1,2})\b`)
 	// "OVA 1" / "OVA1" / "SP 1" / "SP1" / "Special 1"
@@ -44,11 +47,15 @@ var (
 	// Unclosed paren group at end of string, left after year truncation
 	// e.g. "(Fuori orario," or "(27/12/" from air-date parens.
 	orphanParenPattern = regexp.MustCompile(`\([^)]*$`)
-	noisePattern       = regexp.MustCompile(`(?i)\b(?:1080p|720p|2160p|480p|4k|sd|imax|dovi|hdr10|hdr|bluray|blu[\s.-]?ray|webrip|web[\s.-]?dl|brrip|hdrip|bdmux|bdrip|bdremux|remux|dvdrip|dvd|hdtv|repack|proper|extended|uncut|unrated|fanedit|versione integrale|x264|x265|h264|h265|h262|hevc|av1|aac|ac3|eac3|e[\s-]?ac3|dts|dolby|opus|flac|pcm|multisub|sub|nuita|nueng|sample|miniserie|hardsub|multilang|10bit|dsnp|amzn|nflx|hmax|pcok|atvp|crkl|ddp\d*)\b`)
+	noisePattern       = regexp.MustCompile(`(?i)\b(?:1080p|720p|2160p|480p|4k|sd|imax|dovi|hdr10|hdr|bluray|blu[\s.-]?ray|webrip|web[\s.-]?dl|brrip|hdrip|bdmux|bdrip|bdremux|remux|dvdrip|dvd|hdtv|repack|proper|extended|uncut|unrated|fanedit|versione integrale|x264|x265|h264|h265|h262|hevc|av1|aac|ac3|eac3|e[\s-]?ac3|dts|dolby|opus|flac|pcm|multisub|subs?|nuita|nueng|sample|miniserie|hardsub|multilang|10bit|dsnp|amzn|nflx|hmax|pcok|atvp|crkl|ddp\d*)\b`)
 	// Release group: "-Tag" at the very end of the raw filename (before sep normalization),
 	// e.g. "H264-TheBlackKing" or "Sub.Ita-MIRCrew". Applied pre-sep so the hyphen is intact.
 	releaseGroupPattern = regexp.MustCompile(`-[A-Za-z0-9]+$`)
-	langPattern         = regexp.MustCompile(`(?i)\b(?:ita|eng|spa|fre|ger|rus|jpn|kor|por|ara|fil|dut|swe|dan|nor|fin|tur|hin|slo|cze|pol|hun)\b`)
+	// Group tag glued to a codec/lang/sub token, possibly dotted: "Subs-Sylar.T7ST".
+	dottedGroupPattern = regexp.MustCompile(`(?i)\b(subs?|ac3|eac3|aac|dts|flac|x264|x265|h264|h265|hevc|jap|jpn|ita|eng)-[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$`)
+	// Trailing episode range on pack folders: " 01-20".
+	trailingRangePattern = regexp.MustCompile(`\s+\d{1,3}\s*-\s*\d{1,3}$`)
+	langPattern          = regexp.MustCompile(`(?i)\b(?:ita|eng|jap|spa|fre|ger|rus|jpn|kor|por|ara|fil|dut|swe|dan|nor|fin|tur|hin|slo|cze|pol|hun)\b`)
 	// Must run BEFORE filepath.Ext and before sep: "5.1" in a non-file string would otherwise be
 	// detected as the file extension ".1 …" by filepath.Ext.
 	audioChannelPattern = regexp.MustCompile(`\b\d+\.\d+\b`)
@@ -326,11 +333,12 @@ func parseAniDBAID(query string) (int, error) {
 	if q == "" {
 		return 0, fmt.Errorf("missing aid")
 	}
-	if strings.HasPrefix(strings.ToLower(q), "aid:") {
-		q = strings.TrimSpace(q[4:])
-	}
-	if strings.HasPrefix(strings.ToLower(q), "aid=") {
-		q = strings.TrimSpace(q[4:])
+	lower := strings.ToLower(q)
+	for _, prefix := range []string{"anidb:", "anidb=", "aid:", "aid="} {
+		if strings.HasPrefix(lower, prefix) {
+			q = strings.TrimSpace(q[len(prefix):])
+			break
+		}
 	}
 	aid, err := strconv.Atoi(q)
 	if err != nil || aid <= 0 {
@@ -481,6 +489,10 @@ func normalizeQuery(raw string, stripEpisode bool) (string, int) {
 	// Strip release group suffix BEFORE sep normalization while the hyphen is intact,
 	// e.g. "H264-TheBlackKing" or "Sub.Ita-MIRCrew". Must precede yearInParen so a
 	// group tag like "-2026Group" does not confuse the year extractor.
+	if stripEpisode {
+		raw = trailingRangePattern.ReplaceAllString(raw, "")
+	}
+	raw = dottedGroupPattern.ReplaceAllString(raw, "$1")
 	raw = releaseGroupPattern.ReplaceAllString(raw, "")
 
 	// For TV/anime filenames with a SxxExx code, truncate at the episode code so the
@@ -655,6 +667,14 @@ func extractAnimeEpisode(path string) (season, firstEp, lastEp int, err error) {
 		firstEp = romanToInt(matches[1])
 		if firstEp <= 0 {
 			return 0, 0, 0, fmt.Errorf("invalid part number in %s", base)
+		}
+		return season, firstEp, 0, nil
+	}
+
+	if matches := animeDottedEpPattern.FindStringSubmatch(base); matches != nil {
+		firstEp, err = strconv.Atoi(matches[1])
+		if err != nil || firstEp <= 0 {
+			return 0, 0, 0, fmt.Errorf("invalid dotted episode in %s", base)
 		}
 		return season, firstEp, 0, nil
 	}
